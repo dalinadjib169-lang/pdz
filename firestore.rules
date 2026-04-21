@@ -1,0 +1,91 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    // User validation
+    function isValidUser(data) {
+      return data.uid == request.auth.uid &&
+             data.displayName is string && data.displayName.size() <= 100 &&
+             data.state is string && data.state.size() <= 50 &&
+             data.level is string && data.level.size() <= 50 &&
+             data.material is string && data.material.size() <= 50;
+    }
+
+    // Post validation
+    function isValidPost(data) {
+      return data.authorId == request.auth.uid &&
+             data.content is string && data.content.size() <= 2000 &&
+             (data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+             data.likes is list && data.likes.size() <= 10000; // Limit likes array size
+    }
+
+    // Message validation
+    function isValidMessage(data) {
+      return data.senderId == request.auth.uid &&
+             (data.get('text', null) == null || (data.text is string && data.text.size() <= 1000)) &&
+             (data.get('imageUrl', null) == null || (data.imageUrl is string && data.imageUrl.size() <= 600)) &&
+             (data.get('readBy', null) == null || (data.readBy is list && data.readBy.size() <= 2)) &&
+             (data.get('createdAt', null) == null || data.createdAt == request.time);
+    }
+
+    // Chat validation
+    function isValidChat(data) {
+      return data.participants is list && data.participants.size() == 2 && 
+             request.auth.uid in data.participants &&
+             (data.get('updatedAt', null) == null || data.updatedAt == request.time);
+    }
+
+    // Request validation
+    function isValidRequest(data) {
+      return data.from == request.auth.uid && data.status == 'pending' && data.to is string;
+    }
+
+    // Rule matches
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isOwner(userId);
+    }
+
+    match /posts/{postId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidPost(incoming());
+      allow update: if isSignedIn();
+      allow delete: if isSignedIn() && isOwner(existing().authorId);
+    }
+
+    match /chats/{chatId} {
+      allow read, update: if isSignedIn() && chatId.matches('.*' + request.auth.uid + '.*');
+      allow create: if isSignedIn() && isValidChat(incoming());
+    }
+
+    match /chats/{chatId}/messages/{messageId} {
+      allow read, create: if isSignedIn() && (chatId == 'public' || chatId.matches('.*' + request.auth.uid + '.*'));
+      allow update: if isSignedIn() && chatId.matches('.*' + request.auth.uid + '.*') && 
+                    incoming().diff(existing()).affectedKeys().hasOnly(['readBy']);
+    }
+
+    match /friendRequests/{requestId} {
+      allow read, create, update, delete: if isSignedIn();
+    }
+
+    match /calls/{callId} {
+      allow read, create, update, delete: if isSignedIn();
+    }
+    
+    // Test collection for connectivity check
+    match /test/connection {
+      allow read: if true;
+    }
+  }
+}

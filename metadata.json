@@ -1,0 +1,13 @@
+{
+  "name": "My Teach - Pro DZ",
+  "description": "منصة احترافية شاملة للأساتذة الجزائريين: تواصل اجتماعي، توليد مذكرات واختبارات ذكي، ومصحح آلي للأوراق.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "AI-powered lesson planning",
+    "Smart paper correction",
+    "Real-time social messaging"
+  ]
+}
